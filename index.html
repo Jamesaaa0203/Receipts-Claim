@@ -298,7 +298,7 @@
                     elementCounter = 1;
                 }
                 let lineText = item.desc ? `${item.desc} (${item.shop})` : `${item.shop}`;
-                message += `${elementCounter}. ${lineText} - RM ${item.amount.toFixed(2)}\n`;
+                message += `${elementCounter}. [${item.category}] ${lineText} - RM ${item.amount.toFixed(2)}\n`;
                 elementCounter++;
             });
             message += `\nTotal price: RM ${totalAmount.toFixed(2)} . All the receipts will be given later. Thank you`;
