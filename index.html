@@ -105,13 +105,18 @@
                     <input type="text" id="expDesc" placeholder="e.g., Small boat modification and paint" class="w-full bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 transition-all inputField">
                 </div>
                 <div>
-                    <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Category Selector</label>
-                    <select id="expCategory" onchange="checkCustomCategory(this)" class="w-full bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-emerald-500 transition-all inputField">
+                    <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Category Group</label>
+                    <select id="expCategoryGroup" onchange="onGroupChange()" class="w-full bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-emerald-500 transition-all inputField">
+                    </select>
+                </div>
+                <div id="subCategoryWrap" class="hidden">
+                    <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Subcategory</label>
+                    <select id="expCategorySub" onchange="checkCustomCategory(this)" class="w-full bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-emerald-500 transition-all inputField">
                     </select>
                 </div>
                 <!-- Smart Custom Category Dynamic Field -->
                 <div id="customCategoryGroup" class="hidden">
-                    <label class="block text-[11px] font-bold text-amber-400 uppercase tracking-wider mb-1.5">Create New Category Name</label>
+                    <label class="block text-[11px] font-bold text-amber-400 uppercase tracking-wider mb-1.5">Create New Subcategory Name</label>
                     <div class="flex gap-2">
                         <input type="text" id="customCategoryInput" placeholder="e.g., Boat Maintenance" class="w-full bg-slate-950/60 border border-amber-500/30 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-amber-500 transition-all inputField">
                         <button type="button" onclick="saveCustomCategory()" class="bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 font-bold text-xs px-4 rounded-xl border border-amber-500/20 transition-all cursor-pointer">
@@ -230,17 +235,23 @@
         let isDarkMode = true;
         let editingId = null;
 
-        const defaultCategories = [
-            "Production", "Sea Cage", "Processing",
-            "Maintenance & Repairs", "Staff Welfare", "Fuel"
-        ];
+        const defaultCategoryGroups = {
+            "Raw Material Cost": ["Materials/Sea Cage", "Materials/Construction", "Materials/Farm", "Tools/Consumables", "Tools/Equipment", "Boat Related", "Abalone", "Seaweed", "Abalone Processing Fee"],
+            "Welfare Expenses": ["Foods Office", "Foods Workers (Office)", "Foods Workers (Site)", "Beverage (Office)", "Beverage (Site)", "Staff Welfare / Training (Office)", "Staff Welfare / Training (Site)"],
+            "R&D Expenses": ["R&D Expenses"],
+            "Entertainment": ["Entertainments"],
+            "Travel Expenses": ["Trip/Accommodation"],
+            "Medical": ["Medical"]
+        };
         // Storage Keys Locked In
         // Google Sheets + Drive sync endpoint (Apps Script Web App)
         const SHEET_SYNC_URL = "https://script.google.com/macros/s/AKfycbxW-0xfGHcKi3i-g2GShbhW6Wo6ysWfkbA9FE-aVtlCBaxMeFD_gIiFdCPcukZP8OVd/exec";
         let dataset = JSON.parse(localStorage.getItem('claims_master_dataset_v3')) || { active: [], archived: [] };
-        // Bumped to v4 so the category list resets cleanly to the new set below,
-        // instead of inheriting whatever custom/old categories were saved before.
-        let storedCategories = JSON.parse(localStorage.getItem('claims_master_categories_v4')) || defaultCategories;
+        // New key (v1) for the grouped structure — deliberately separate from the old
+        // flat 'claims_master_categories_v4' key, which is left alone. Old archived
+        // entries keep whatever category string they already have; only new entries
+        // going forward use this grouped picker.
+        let categoryGroups = JSON.parse(localStorage.getItem('claims_master_categorygroups_v1')) || defaultCategoryGroups;
         let savedShops = JSON.parse(localStorage.getItem('claims_master_shops_v3')) || [];
         function formatLongDate(dateStr) {
             const months = ["Jan", "Feb", "Mar", "Apr", "May", "June", "July", "Aug", "Sept", "Oct", "Nov", "Dec"];
@@ -379,18 +390,43 @@
                 alert("Error reading format. Make sure it's valid JSON format!");
             }
         }
-        function loadCategories(selectedVal = "") {
-            const select = document.getElementById('expCategory');
-            select.innerHTML = "";
-            storedCategories.forEach(cat => {
+        function loadCategories(selectedGroup = "", selectedSub = "") {
+            const groupSelect = document.getElementById('expCategoryGroup');
+            groupSelect.innerHTML = "";
+            Object.keys(categoryGroups).forEach(groupName => {
                 const opt = document.createElement('option');
-                opt.value = cat; opt.textContent = cat;
-                select.appendChild(opt);
+                opt.value = groupName; opt.textContent = groupName;
+                groupSelect.appendChild(opt);
+            });
+            if (selectedGroup) groupSelect.value = selectedGroup;
+            onGroupChange(selectedSub);
+        }
+        // Fires when the top-level group changes. Groups with only one item (whose
+        // name equals the group name, e.g. "Medical") skip the subcategory dropdown
+        // entirely — nothing to pick.
+        function onGroupChange(selectedSub = "") {
+            const groupName = document.getElementById('expCategoryGroup').value;
+            const subWrap = document.getElementById('subCategoryWrap');
+            const subSelect = document.getElementById('expCategorySub');
+            const items = categoryGroups[groupName] || [];
+            document.getElementById('customCategoryGroup').classList.add('hidden');
+            const isSingleton = items.length === 1 && items[0] === groupName;
+            if (isSingleton) {
+                subWrap.classList.add('hidden');
+                subSelect.innerHTML = "";
+                return;
+            }
+            subWrap.classList.remove('hidden');
+            subSelect.innerHTML = "";
+            items.forEach(item => {
+                const opt = document.createElement('option');
+                opt.value = item; opt.textContent = item;
+                subSelect.appendChild(opt);
             });
             const specialOpt = document.createElement('option');
-            specialOpt.value = "CUSTOM_TRIGGER"; specialOpt.textContent = "➕ Add Custom Category...";
-            select.appendChild(specialOpt);
-            if(selectedVal) select.value = selectedVal;
+            specialOpt.value = "CUSTOM_TRIGGER"; specialOpt.textContent = "➕ Add Custom Subcategory...";
+            subSelect.appendChild(specialOpt);
+            if (selectedSub) subSelect.value = selectedSub;
         }
         function checkCustomCategory(select) {
             const customGroup = document.getElementById('customCategoryGroup');
@@ -403,14 +439,29 @@
         }
         function saveCustomCategory() {
             const input = document.getElementById('customCategoryInput');
-            const newCat = input.value.trim();
-            if (newCat && !storedCategories.includes(newCat) && newCat !== "CUSTOM_TRIGGER") {
-                storedCategories.push(newCat);
-                localStorage.setItem('claims_master_categories_v4', JSON.stringify(storedCategories));
-                loadCategories(newCat);
+            const newSub = input.value.trim();
+            const groupName = document.getElementById('expCategoryGroup').value;
+            if (newSub && newSub !== "CUSTOM_TRIGGER") {
+                if (!categoryGroups[groupName]) categoryGroups[groupName] = [];
+                if (!categoryGroups[groupName].includes(newSub)) {
+                    categoryGroups[groupName].push(newSub);
+                    localStorage.setItem('claims_master_categorygroups_v1', JSON.stringify(categoryGroups));
+                }
+                onGroupChange(newSub);
                 input.value = "";
                 document.getElementById('customCategoryGroup').classList.add('hidden');
             }
+        }
+        // Builds the final stored category string, e.g. "Raw Material Cost - Boat Related",
+        // or just the group name itself for singleton groups like "Medical".
+        function getSelectedCategoryValue() {
+            const groupName = document.getElementById('expCategoryGroup').value;
+            const items = categoryGroups[groupName] || [];
+            const isSingleton = items.length === 1 && items[0] === groupName;
+            if (isSingleton) return groupName;
+            const subVal = document.getElementById('expCategorySub').value;
+            if (!subVal || subVal === "CUSTOM_TRIGGER") return null;
+            return `${groupName} - ${subVal}`;
         }
         function handleImage(input) {
             if (input.files && input.files[0]) {
@@ -496,8 +547,8 @@
         }
         function addExpense(e) {
             e.preventDefault();
-            let categorySelected = document.getElementById('expCategory').value;
-            if(categorySelected === "CUSTOM_TRIGGER") return;
+            let categorySelected = getSelectedCategoryValue();
+            if(!categorySelected) return;
 
             const shopNameInput = document.getElementById('expShop').value.trim();
             const descInput = document.getElementById('expDesc').value.trim();
@@ -552,7 +603,18 @@
             document.getElementById('expAmount').value = item.amount;
             document.getElementById('expShop').value = item.shop;
             document.getElementById('expDesc').value = item.desc || '';
-            loadCategories(item.category);
+            // Parse "Group - Subcategory" back into the two pickers. Older entries
+            // logged before this restructure won't match any known group — those just
+            // fall back to the first group in the list; their category text is only
+            // overwritten if you actually save an edit on that entry.
+            const catParts = item.category.split(' - ');
+            if (catParts.length === 2 && categoryGroups[catParts[0]]) {
+                loadCategories(catParts[0], catParts[1]);
+            } else if (categoryGroups[item.category]) {
+                loadCategories(item.category);
+            } else {
+                loadCategories();
+            }
             currentImageBase64 = item.image || "";
             if (currentImageBase64) {
                 document.getElementById('receiptPreview').src = currentImageBase64;
