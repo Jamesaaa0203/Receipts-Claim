@@ -238,14 +238,16 @@
         let isDarkMode = true;
         let editingId = null;
 
+        // Master list given to every user (from James's phone, 14 Dec 2026)
         const defaultCategoryGroups = {
-            "Raw Material Cost": ["Materials/Sea Cage", "Materials/Construction", "Materials/Farm", "Tools/Consumables", "Tools/Equipment", "Boat Related", "Abalone", "Seaweed", "Abalone Processing Fee"],
+            "Raw Material Cost": ["Materials/Sea Cage", "Materials/Construction", "Materials/Farm", "Tools/Consumables", "Tools/Equipment", "Boat Related", "Abalone", "Seaweed", "Abalone Processing Fee", "Fuel", "Export"],
             "Welfare Expenses": ["Foods Office", "Foods Workers (Office)", "Foods Workers (Site)", "Beverage (Office)", "Beverage (Site)", "Staff Welfare / Training (Office)", "Staff Welfare / Training (Site)"],
             "R&D Expenses": ["R&D Expenses"],
             "Entertainment": ["Entertainments"],
-            "Travel Expenses": ["Trip/Accommodation"],
+            "Travel Expenses": ["Trip/Accommodation", "Business trip"],
             "Medical": ["Medical"]
         };
+        const DEFAULT_SHOPS = ["Hiap Hing Hardware","Yang Hung Hardware","Midas Virtue","Fahriz Mart","Nexus Machinery","LK workshop","Petronas Aman Jaya","Econsave","Shopee","Muzi Bersaudara","Smart petrol station","Notion","Kong Seng Hing Machinery","Tung Hing Hardware","Seaweed","Teck Seng","DIY","Dynason","Claude AI","Eng Nam","Pemborong Wangsa","Eco-fresh cold storage","Daily wage","Weekend wages","Petron Segama","Happy Aquarium","Bio Resources Sdn Bhd","Amirson Sdn Bhd (Petronas)","Kedai Mawar Sdn Bhd","Yick Heng Hardware","Fook Kam Loon Hardware","Seng Lik Auto","CT Kristal Vega Sdn Bhd","Kimguan Hardware","LD Hartamas auto parts","Mohamad trading","Treated water","Syarikat Maju Jaya","Wood transport","Saudagar Silam","Fat mah bjntj Ismail","Fong Stationery","Eko Zam Zam","ANJ outboard equipment","Honor lighting Sdn Bhd","San Hop Hing Sdn Bhd","Auliah Trading Sdn Bhd","Bintang Terang","Grab","Silam aquarium","Susan enterprise","Student bus","Marrybrown","Industri Teknik Kita","One stop superstore","Abalone","Abalone purchasing","Kristal Vega Sdn Bhd","Tabanak Pharmacy Sdn Bhd","Fadilah Trading Sdn Bhd","Nizam","Mahid Trading","Tenggara Positif Sdn Bhd","Win Him Machinery","Klinik Butiza","KTS trading sdn bhd","Jubandi","Kedai Pamak","Samir","Gemini","Tide app","KETA","Google","Retrofit system","Servay","Anim Pharmacy","McDonald's","Four fingers","Nam foong noodles","KFC","Tealive","Samin","Nor Mashita","Blueyie design","Seaweed (CT Jubidah)","Faspkul","Kedai Roti Shing Yi"];
         // Storage Keys Locked In
         // Google Sheets + Drive sync endpoint (Apps Script Web App)
         const SHEET_SYNC_URL = "https://script.google.com/macros/s/AKfycbxW-0xfGHcKi3i-g2GShbhW6Wo6ysWfkbA9FE-aVtlCBaxMeFD_gIiFdCPcukZP8OVd/exec";
@@ -254,8 +256,38 @@
         // flat 'claims_master_categories_v4' key, which is left alone. Old archived
         // entries keep whatever category string they already have; only new entries
         // going forward use this grouped picker.
-        let categoryGroups = JSON.parse(localStorage.getItem('claims_master_categorygroups_v1')) || defaultCategoryGroups;
-        let savedShops = JSON.parse(localStorage.getItem('claims_master_shops_v3')) || [];
+        // Master list + whatever each phone has added itself (nothing is lost)
+        let categoryGroups = mergeCategoryGroups(JSON.parse(localStorage.getItem('claims_master_categorygroups_v1')) || {});
+        let savedShops = mergeShops(JSON.parse(localStorage.getItem('claims_master_shops_v3')) || []);
+
+        function mergeShops(saved) {
+            const result = [];
+            const seen = new Set();
+            [...DEFAULT_SHOPS, ...(Array.isArray(saved) ? saved : [])].forEach(name => {
+                const clean = String(name || "").trim();
+                const key = clean.toLowerCase();
+                if (!/[a-z0-9]/i.test(clean) || seen.has(key)) return; // skips "-", blanks, case duplicates
+                seen.add(key);
+                result.push(clean);
+            });
+            return result.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+        }
+
+        function mergeCategoryGroups(saved) {
+            const result = JSON.parse(JSON.stringify(defaultCategoryGroups));
+            Object.entries(saved || {}).forEach(([group, items]) => {
+                if (!Array.isArray(items)) return;
+                if (!result[group]) result[group] = [];
+                items.forEach(item => {
+                    const clean = String(item || "").trim();
+                    if (clean && clean !== "CUSTOM_TRIGGER" &&
+                        !result[group].some(x => x.toLowerCase() === clean.toLowerCase())) {
+                        result[group].push(clean);
+                    }
+                });
+            });
+            return result;
+        }
         function formatLongDate(dateStr) {
             const months = ["Jan", "Feb", "Mar", "Apr", "May", "June", "July", "Aug", "Sept", "Oct", "Nov", "Dec"];
             const parts = dateStr.split('-');
